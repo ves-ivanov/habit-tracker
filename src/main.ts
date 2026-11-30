@@ -1,24 +1,21 @@
 import './style.css';
-import { createEmptyState, type AppState } from './core';
-import { mountApp } from './ui/app';
+import { downloadState, importStateFromPicker, loadState, saveState } from './storage';
+import { mountApp, type MountedApp } from './ui/app';
+import { createPersist, loadMessage } from './ui/persistence';
 import { createStore } from './ui/store';
-
-/*
- * PERSISTENCE HOOK — state is in memory only for now.
- * Once `src/storage` (todos#9, habit-tracker PR #2) is on main, wire it here:
- *
- *   import { loadState, saveState } from './storage';
- *   function loadInitialState(): AppState { return loadState().state; }
- *   function persist(state: AppState): void { saveState(state); }
- */
-function loadInitialState(): AppState {
-  return createEmptyState();
-}
-function persist(state: AppState): void {
-  void state;
-}
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (root) {
-  mountApp(root, createStore({ initial: loadInitialState(), persist }));
+  const loaded = loadState();
+  // Late-bound so save errors during the first render can still be reported.
+  const ui: { app?: MountedApp } = {};
+  const persist = createPersist(
+    (state) => saveState(state),
+    (message) => ui.app?.announce(message),
+  );
+  ui.app = mountApp(root, createStore({ initial: loaded.state, persist }), {
+    exportState: (state) => downloadState(state),
+    pickImport: () => importStateFromPicker(),
+    initialMessage: loadMessage(loaded),
+  });
 }

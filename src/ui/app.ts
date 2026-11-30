@@ -24,11 +24,25 @@ import {
   type Habit,
 } from '../core';
 import { formatDate, heatmapCellLabel, streakLabel, targetLabel } from './format';
+import type { ImportResult } from '../storage';
+import { applyImport } from './persistence';
 import type { Store } from './store';
 
 export interface AppDeps {
   now?: () => Date;
   confirm?: (message: string) => boolean;
+  /** Download the given state as a file. Shows an Export button when set. */
+  exportState?: (state: AppState) => void;
+  /** Let the user pick a file to import. Shows an Import button when set. */
+  pickImport?: () => Promise<ImportResult | null>;
+  /** Message to announce right after mounting (e.g. a load warning). */
+  initialMessage?: string;
+}
+
+export interface MountedApp {
+  /** Show a message in the status line. */
+  announce(message: string): void;
+  unmount(): void;
 }
 
 type Attrs = Record<string, string | number | boolean | undefined>;
@@ -48,7 +62,7 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-export function mountApp(root: HTMLElement, store: Store, deps: AppDeps = {}): () => void {
+export function mountApp(root: HTMLElement, store: Store, deps: AppDeps = {}): MountedApp {
   const now = deps.now ?? (() => new Date());
   const confirmFn = deps.confirm ?? ((m: string) => window.confirm(m));
 
@@ -58,8 +72,33 @@ export function mountApp(root: HTMLElement, store: Store, deps: AppDeps = {}): (
   const addButton = h('button', { type: 'button', class: 'primary', 'data-focus': 'add' }, '+ Add habit');
   addButton.addEventListener('click', () => dialog.open(null));
 
+  const fileButtons: HTMLButtonElement[] = [];
+  const exportState = deps.exportState;
+  if (exportState) {
+    const btn = h('button', { type: 'button', class: 'ghost', 'data-focus': 'export' }, 'Export');
+    btn.addEventListener('click', () => {
+      exportState(store.get());
+      announce('Exported your habits as JSON.');
+    });
+    fileButtons.push(btn);
+  }
+  const pickImport = deps.pickImport;
+  if (pickImport) {
+    const btn = h('button', { type: 'button', class: 'ghost', 'data-focus': 'import' }, 'Import');
+    btn.addEventListener('click', () => {
+      void pickImport().then(
+        (result) => {
+          const message = applyImport(store, result, confirmFn);
+          if (message !== null) announce(message);
+        },
+        (err: unknown) => announce(`Import failed: ${err instanceof Error ? err.message : String(err)}.`),
+      );
+    });
+    fileButtons.push(btn);
+  }
+
   root.replaceChildren(
-    h('header', { class: 'top' }, h('h1', {}, 'Habit Tracker'), addButton),
+    h('header', { class: 'top' }, h('h1', {}, 'Habit Tracker'), h('div', { class: 'top-actions' }, ...fileButtons, addButton)),
     status,
     list,
     dialog.el,
@@ -243,8 +282,12 @@ export function mountApp(root: HTMLElement, store: Store, deps: AppDeps = {}): (
     if (document.visibilityState === 'visible') render(store.get());
   };
   document.addEventListener('visibilitychange', onVisible);
-  return () => {
-    unsubscribe();
-    document.removeEventListener('visibilitychange', onVisible);
+  if (deps.initialMessage) announce(deps.initialMessage);
+  return {
+    announce,
+    unmount: () => {
+      unsubscribe();
+      document.removeEventListener('visibilitychange', onVisible);
+    },
   };
 }
