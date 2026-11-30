@@ -1,2 +1,4 @@
-// Core habit logic (pure TS, no DOM). Implemented in a follow-up task.
-export const CORE_VERSION = 1;
+// Core habit logic: pure TypeScript, no DOM access.
+export * from './dates';
+export * from './habits';
+export * from './stats';
