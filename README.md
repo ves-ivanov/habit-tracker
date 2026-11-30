@@ -15,5 +15,8 @@ npm run build      # production build to dist/
 
 ## Layout
 
-- `src/core/` — pure TS habit logic (no DOM), unit-tested
+- `src/core/` — pure TS habit logic (no DOM), unit-tested:
+  - `dates.ts` — timezone-safe local `YYYY-MM-DD` date helpers
+  - `habits.ts` — `AppState` types and pure add/edit/delete/check-in transitions
+  - `stats.ts` — current/longest streak, weekly completion, 12-week heatmap (streak semantics documented at the top)
 - `src/main.ts` — UI entry point
